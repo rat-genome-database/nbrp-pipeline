@@ -1,0 +1,10 @@
+<!DOCTYPE beans PUBLIC "-//SPRING//DTD BEAN//EN" "http://www.springframework.org/dtd/spring-beans.dtd">
+
+<beans>
+    <bean id="manager" class="edu.mcw.rgd.NbrpImport">
+        <property name="version" value="nbrp-pipeline  -- build Jun 5, 2026" />
+        <property name="xdbKey" value="168" /><!-- RGD_XDB.XDB_KEY for NBRP -->
+        <property name="srcPipeline" value="NBRP" />
+        <property name="strainsListUrl" value="http://www.anim.med.kyoto-u.ac.jp/nbr/strains/Strains_list.aspx" />
+    </bean>
+</beans>

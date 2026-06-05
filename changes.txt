@@ -1,0 +1,5 @@
+Jun 5, 2026
+  first version: load NBRP rat strain xdb ids into RGD_ACC_XDB
+    - incoming source: NBRP strain list (Strains_list.aspx)
+    - connected to RGD strains via the NBRP StrainID in SOURCE/ORIGINATION, symbol-verified
+    - ACC_ID = NBRP StrainID, LINK_TEXT = NBRP Rat No, XDB_KEY = 168, SRC_PIPELINE = NBRP
