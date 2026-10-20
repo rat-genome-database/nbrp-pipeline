@@ -70,7 +70,7 @@ public class NbrpDAO {
 
     /** update LINK_TEXT (NBRP Rat No) for an existing row, preserving its creation date */
     public int updateLinkText(int accXdbKey, String linkText) throws Exception {
-        return xdao.update("UPDATE rgd_acc_xdb SET link_text=?, modification_date=SYSDATE WHERE acc_xdb_key=?",
+        return xdao.update("UPDATE rgd_acc_xdb SET link_text=?, modification_date=LOCALTIMESTAMP(0) WHERE acc_xdb_key=?",
                 linkText, accXdbKey);
     }
 }
