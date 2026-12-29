@@ -43,25 +43,29 @@ public class NbrpImport {
 
     public static void main(String[] args) throws Exception {
 
-        DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
-        new XmlBeanDefinitionReader(bf).loadBeanDefinitions(new FileSystemResource("properties/AppConfigure.xml"));
-        NbrpImport manager = (NbrpImport) (bf.getBean("manager"));
+        long time0 = System.currentTimeMillis();
+        Logger log = LogManager.getLogger("status");
 
         try {
+            DefaultListableBeanFactory bf = new DefaultListableBeanFactory();
+            new XmlBeanDefinitionReader(bf).loadBeanDefinitions(new FileSystemResource("properties/AppConfigure.xml"));
+            NbrpImport manager = (NbrpImport) (bf.getBean("manager"));
             manager.run();
+            log.info("=== OK === elapsed time: " + Utils.formatElapsedTime(time0, System.currentTimeMillis()));
         } catch (Exception e) {
-            Utils.printStackTrace(e, manager.log);
+            Utils.printStackTrace(e, log);
+            log.info("=== FAILED === elapsed time: " + Utils.formatElapsedTime(time0, System.currentTimeMillis()));
             throw e;
         }
     }
 
     public void run() throws Exception {
 
-        long time0 = System.currentTimeMillis();
         MemoryMonitor memoryMonitor = new MemoryMonitor();
         memoryMonitor.start();
 
         try {
+            log.info(""); // blank line separates runs in the appended status log
             log.info(getVersion());
             log.info("   " + dao.getConnectionInfo());
             SimpleDateFormat sdt = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
@@ -135,8 +139,6 @@ public class NbrpImport {
         } finally {
             memoryMonitor.stop();
             log.info(memoryMonitor.getSummary());
-            log.info("processing complete -- elapsed time " + Utils.formatElapsedTime(time0, System.currentTimeMillis()));
-            log.info("===");
         }
     }
 

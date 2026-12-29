@@ -1,3 +1,7 @@
+Dec 29, 2026
+  NBRP strain list: adapted to the redesigned site (https, pages fetched via plain links); stops if no strains parsed
+  run ends with "=== OK ===" or "=== FAILED ===" line (also in the email subject); blank line separates runs in status log
+
 Jun 5, 2026
   first version: load NBRP rat strain xdb ids into RGD_ACC_XDB
     - incoming source: NBRP strain list (Strains_list.aspx)

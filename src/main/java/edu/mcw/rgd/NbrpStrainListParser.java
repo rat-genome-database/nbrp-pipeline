@@ -3,9 +3,7 @@ package edu.mcw.rgd;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import java.net.CookieManager;
 import java.net.URI;
-import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -17,11 +15,10 @@ import java.util.regex.Pattern;
 
 /**
  * Downloads and parses the NBRP Rat strain list at
- * http://www.anim.med.kyoto-u.ac.jp/nbr/strains/Strains_list.aspx
+ * https://www.anim.med.kyoto-u.ac.jp/nbr/strains/Strains_list.aspx
  * <p>
- * The page is an ASP.NET WebForms GridView paginated via __doPostBack. This parser walks the
- * pages (at the largest available page size) carrying __VIEWSTATE / __EVENTVALIDATION and the
- * session cookie forward, and extracts one record per strain row:
+ * The list is paginated with plain links (?StrainsPage=N&amp;StrainsPageSize=M). This parser
+ * GETs every page at the largest available page size and extracts one record per strain row:
  * <ul>
  *   <li>NBRP Rat No   (1st cell; may be blank -- such rows are skipped)</li>
  *   <li>StrainID      (from the strain-name link 'Strains_d.aspx?StrainID=N')</li>
@@ -32,7 +29,7 @@ import java.util.regex.Pattern;
  */
 public class NbrpStrainListParser {
 
-    static final int PAGE_SIZE = 400; // largest size offered by the StrainsPageSize selector
+    static final int PAGE_SIZE = 400; // largest size offered by the 'Strains per page' selector
     static final int MAX_PAGES = 200; // safety cap
 
     private final String listUrl;
@@ -43,7 +40,6 @@ public class NbrpStrainListParser {
     public NbrpStrainListParser(String listUrl) {
         this.listUrl = listUrl;
         this.client = HttpClient.newBuilder()
-                .cookieHandler(new CookieManager())
                 .followRedirects(HttpClient.Redirect.NORMAL)
                 .connectTimeout(Duration.ofSeconds(60))
                 .build();
@@ -66,17 +62,9 @@ public class NbrpStrainListParser {
 
         Map<Integer, NbrpStrain> byStrainId = new LinkedHashMap<>();
 
-        // initial GET establishes the session cookie and the first set of hidden fields
-        String html = httpGet(listUrl);
-
-        // switch to the largest page size (a postback through the navigator control)
-        String navTarget = findNavigatorTarget(html);
-        html = httpPostBack(html, navTarget, "navigate");
-
-        int page = 1;
         int blankRatNo = 0;
-        while (page <= MAX_PAGES) {
-            int before = byStrainId.size();
+        for (int page = 1; page <= MAX_PAGES; page++) {
+            String html = httpGet(pageUrl(page));
             blankRatNo += parseRows(html, byStrainId);
 
             int maxPage = detectMaxPage(html);
@@ -85,14 +73,11 @@ public class NbrpStrainListParser {
             if (page >= maxPage) {
                 break;
             }
-            page++;
-            navTarget = findNavigatorTarget(html);
-            html = httpPostBack(html, navTarget, String.valueOf(page));
+        }
 
-            // guard against a page that yields no new rows (avoids an infinite loop)
-            if (byStrainId.size() == before && page > maxPage) {
-                break;
-            }
+        // an empty list would make the loader delete every NBRP xdb id in RGD
+        if (byStrainId.isEmpty()) {
+            throw new Exception("no strains parsed from the NBRP list " + listUrl + " -- has the page layout changed?");
         }
 
         log.info("  NBRP strains parsed: " + byStrainId.size() + (blankRatNo > 0 ? " (skipped " + blankRatNo + " rows with no Rat No)" : ""));
@@ -131,19 +116,15 @@ public class NbrpStrainListParser {
         return skipped;
     }
 
-    /** the __doPostBack target of a navigator/pager control, e.g. 'Strains$ctl26$Navigator' */
-    String findNavigatorTarget(String html) throws Exception {
-        Matcher m = Pattern.compile("__doPostBack\\('([^']*Navigator)'", Pattern.CASE_INSENSITIVE).matcher(html);
-        if (m.find()) {
-            return m.group(1);
-        }
-        throw new Exception("could not locate the NBRP list pager (Navigator) control on the page");
+    /** url of the given page of the list, at the largest page size */
+    String pageUrl(int page) {
+        return listUrl + (listUrl.contains("?") ? "&" : "?") + "StrainsPage=" + page + "&StrainsPageSize=" + PAGE_SIZE;
     }
 
-    /** highest page number referenced by the navigator's __doPostBack links on the current page */
+    /** highest page number referenced by the pager links (?StrainsPage=N) on the current page */
     int detectMaxPage(String html) {
         int max = 1;
-        Matcher m = Pattern.compile("__doPostBack\\('[^']*Navigator','(\\d+)'\\)").matcher(html);
+        Matcher m = Pattern.compile("[?&;]StrainsPage=(\\d+)").matcher(html);
         while (m.find()) {
             max = Math.max(max, Integer.parseInt(m.group(1)));
         }
@@ -163,54 +144,6 @@ public class NbrpStrainListParser {
         return resp.body();
     }
 
-    /** emulate __doPostBack(target, argument), carrying the hidden fields from the supplied page */
-    String httpPostBack(String prevHtml, String target, String argument) throws Exception {
-
-        Map<String, String> form = new LinkedHashMap<>();
-        form.put("__EVENTTARGET", target);
-        form.put("__EVENTARGUMENT", argument);
-        form.put("__VIEWSTATE", hidden(prevHtml, "__VIEWSTATE"));
-        form.put("__VIEWSTATEGENERATOR", hidden(prevHtml, "__VIEWSTATEGENERATOR"));
-        form.put("__EVENTVALIDATION", hidden(prevHtml, "__EVENTVALIDATION"));
-        form.put("StrainsPageSize", String.valueOf(PAGE_SIZE));
-
-        HttpRequest req = HttpRequest.newBuilder(URI.create(listUrl))
-                .timeout(Duration.ofSeconds(120))
-                .header("User-Agent", "RGD-nbrp-pipeline")
-                .header("Content-Type", "application/x-www-form-urlencoded")
-                .POST(HttpRequest.BodyPublishers.ofString(urlEncode(form)))
-                .build();
-        HttpResponse<String> resp = client.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        if (resp.statusCode() != 200) {
-            throw new Exception("POST " + listUrl + " (" + target + "," + argument + ") returned HTTP " + resp.statusCode());
-        }
-        return resp.body();
-    }
-
-    /** value of an ASP.NET hidden input (id="NAME" value="..."), order-independent */
-    static String hidden(String html, String name) {
-        Matcher m = Pattern.compile("id=\"" + Pattern.quote(name) + "\"[^>]*\\bvalue=\"([^\"]*)\"", Pattern.DOTALL).matcher(html);
-        if (m.find()) {
-            return m.group(1);
-        }
-        // value may precede id in markup
-        m = Pattern.compile("name=\"" + Pattern.quote(name) + "\"[^>]*\\bvalue=\"([^\"]*)\"", Pattern.DOTALL).matcher(html);
-        return m.find() ? m.group(1) : "";
-    }
-
-    static String urlEncode(Map<String, String> form) {
-        StringBuilder sb = new StringBuilder();
-        for (Map.Entry<String, String> e : form.entrySet()) {
-            if (sb.length() > 0) {
-                sb.append('&');
-            }
-            sb.append(URLEncoder.encode(e.getKey(), StandardCharsets.UTF_8))
-              .append('=')
-              .append(URLEncoder.encode(e.getValue(), StandardCharsets.UTF_8));
-        }
-        return sb.toString();
-    }
-
     /** strip html tags, decode the few entities that occur in these cells, collapse whitespace */
     static String stripTags(String s) {
         if (s == null) {
@@ -227,7 +160,7 @@ public class NbrpStrainListParser {
 
     /** standalone harness: prints how many strains were parsed (no DB writes) */
     public static void main(String[] args) throws Exception {
-        String url = args.length > 0 ? args[0] : "http://www.anim.med.kyoto-u.ac.jp/nbr/strains/Strains_list.aspx";
+        String url = args.length > 0 ? args[0] : "https://www.anim.med.kyoto-u.ac.jp/nbr/strains/Strains_list.aspx";
         Map<Integer, NbrpStrain> strains = new NbrpStrainListParser(url).downloadAll();
         System.out.println("parsed " + strains.size() + " strains");
         int shown = 0;

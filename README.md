@@ -5,7 +5,7 @@ Maintains **NBRP** (National BioResource Project for the Rat in Japan) cross-ref
 
 ## How It Works
 
-The [NBRP rat strain list](http://www.anim.med.kyoto-u.ac.jp/nbr/strains/Strains_list.aspx) is the
+The [NBRP rat strain list](https://www.anim.med.kyoto-u.ac.jp/nbr/strains/Strains_list.aspx) is the
 incoming source. Each NBRP strain is connected to its RGD strain through the NBRP **StrainID** that
 RGD already stores in the strain's `SOURCE` / `ORIGINATION` link, e.g.:
 
