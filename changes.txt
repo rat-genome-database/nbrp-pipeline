@@ -1,6 +1,6 @@
 Dec 29, 2026
   NBRP strain list: adapted to the redesigned site (https, pages fetched via plain links); stops if no strains parsed
-  run ends with "=== OK ===" or "=== FAILED ===" line; blank line separates runs in status log
+  run ends with "=== OK ===" or "=== FAILED ===" line (also in the email subject); blank line separates runs in status log
 
 Oct 20, 2026
   migrated to postgres; updated dependencies
